@@ -1,6 +1,6 @@
 {
   "name": "@taskagi/n8n-nodes-taskagi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Generate speech, browse voices, and check voice usage with TaskAGI in n8n",
   "license": "MIT",
   "homepage": "https://taskagi.net/integrations/n8n",

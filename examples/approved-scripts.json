@@ -1,0 +1,275 @@
+{
+  "name": "TaskAGI · Approved scripts to Google Drive (native)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        200
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3700"
+    },
+    {
+      "name": "Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Status",
+              "lookupValue": "Ready"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": false
+        }
+      },
+      "position": [
+        240,
+        200
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3702"
+    },
+    {
+      "name": "Check ready scripts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const seen = new Set();\nconst ready = [];\nfor (const [i, item] of $input.all().entries()) {\n  const row = item.json;\n  if (row.Status !== 'Ready' || String(row['Audio link'] ?? '').trim()) continue;\n  const id = String(row.ID ?? '').trim();\n  if (!/^[A-Za-z0-9._:-]{1,80}$/.test(id) || seen.has(id)) throw new Error('Ready rows must have unique IDs of up to 80 letters, digits, dots, underscores, hyphens or colons.');\n  seen.add(id);\n  if (typeof row.Script !== 'string' || !row.Script.trim() || row.Script.length > 2000 || !String(row.Voice ?? '').trim()) {\n    throw new Error('Check Script and Voice for ID ' + id + '. Scripts must be 1–2000 characters.');\n  }\n  ready.push({ json: { ...row, ID: id }, pairedItem: { item: i } });\n}\nreturn ready;"
+      },
+      "position": [
+        460,
+        200
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3703"
+    },
+    {
+      "name": "Generate TaskAGI speech",
+      "type": "@taskagi/n8n-nodes-taskagi.taskAgi",
+      "typeVersion": 1.1,
+      "parameters": {
+        "operation": "generateSpeech",
+        "text": "={{ $json.Script }}",
+        "voice": "={{ $json.Voice }}",
+        "speed": 1,
+        "output": "file",
+        "maxScripts": 10,
+        "options": {
+          "scriptId": "={{ $workflow.id + ':' + $json.ID }}"
+        }
+      },
+      "position": [
+        680,
+        200
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3704"
+    },
+    {
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "=take-{{ $('Google Sheets').item.json.ID }}.mp3",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_FOLDER_ID"
+        },
+        "options": {}
+      },
+      "position": [
+        895,
+        200
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3706"
+    },
+    {
+      "name": "Write back the link",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Sheet1",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $('Google Sheets').item.json.ID }}",
+            "Status": "Done",
+            "Audio link": "=https://drive.google.com/file/d/{{ $json.id }}/view"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Script",
+              "displayName": "Script",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Voice",
+              "displayName": "Voice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Audio link",
+              "displayName": "Audio link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "position": [
+        1120,
+        200
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3707"
+    },
+    {
+      "name": "Read before running",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "parameters": {
+        "width": 940,
+        "height": 230,
+        "content": "## Approved scripts to Drive · TaskAGI 0.2.0\n1. Save this workflow and connect Google Sheets and Drive. Use the same sheet for both Sheets steps.\n2. Add columns **ID**, **Script**, **Voice**, **Status**, **Audio link**. Use a unique, stable ID per revision. Start with one Ready row and voice af_bella.\n3. Select a TaskAGI API credential. Run manually with at most 10 approved rows. Generation may use Studio minutes.\n4. Retry unchanged within 24 hours to reuse speech. Check Drive first if a file uploaded before the link was saved."
+      },
+      "position": [
+        210,
+        -130
+      ],
+      "id": "18b072fa-e53e-450b-a879-3c481c5b3708"
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Check ready scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check ready scripts": {
+      "main": [
+        [
+          {
+            "node": "Generate TaskAGI speech",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate TaskAGI speech": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Write back the link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
