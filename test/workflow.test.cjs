@@ -195,6 +195,6 @@ test('the public import has no saved account data, uses placeholders and documen
 		assert.equal(n.parameters.color, 7);
 		assert.ok(n.parameters.content.trim().split(/\s+/).length < 50, n.name);
 	}
-	const image = require('node:fs').readFileSync(require.resolve('../examples/workflow.png'));
+	const image = require('node:fs').readFileSync(require.resolve('../.github/assets/workflow.png'));
 	assert.equal(image.subarray(1, 4).toString(), 'PNG');
 });

@@ -2,9 +2,9 @@
 
 Use [approved-scripts.json](approved-scripts.json) with [scripts.csv](scripts.csv). An editor marks a script Ready. The workflow saves the voiceover to Google Drive and returns a playable link to the same row. You decide when to run it.
 
-**Requires self-hosted n8n.** If you see three question marks in the library preview, they represent **Generate speech**, **Download MP3** and **Retry download**. Install the TaskAGI community node before importing. The map below shows the main path and each branch. Open the [full-size image](workflow.png) to read the numbered steps.
+**Requires self-hosted n8n.** If you see three question marks in the library preview, they represent **Generate speech**, **Download MP3** and **Retry download**. Install the TaskAGI community node before importing. The map below shows the main path and each branch. Open the [full-size image](../.github/assets/workflow.png) to read the numbered steps.
 
-![Workflow map showing the 44 steps, decisions and recovery paths](workflow.png)
+![Workflow map showing the 44 steps, decisions and recovery paths](../.github/assets/workflow.png)
 
 ## Set up a private test
 
