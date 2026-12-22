@@ -1,7 +1,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const manifest = require('../package.json');
-const [archive] = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const report = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const archives = Object.values(report);
+assert.equal(archives.length, 1);
+const [archive] = archives;
 const metadata = require('../dist/nodes/TaskAgi/TaskAgi.node.json');
 
 assert.equal(archive.name, manifest.name);
