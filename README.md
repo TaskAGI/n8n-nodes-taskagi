@@ -5,7 +5,14 @@
 
 Turn scripts into MP3 voiceovers in n8n. Choose a voice from your [TaskAGI](https://taskagi.net) account, send the file to another node, or pass the audio link to the next step.
 
-**Preview** · Run the native node from source. npm publication and n8n verification are pending. For a workflow you can import without installing this node, see the [HTTP request guide](https://taskagi.net/integrations/n8n).
+## Install on self-hosted n8n
+
+1. As an owner or admin, open **Instance settings → Community nodes** and select **Install**.
+2. Enter [`@taskagi/n8n-nodes-taskagi`](https://www.npmjs.com/package/@taskagi/n8n-nodes-taskagi) as the npm package name.
+3. Review the [community node risks](https://docs.n8n.io/integrations/community-nodes/risks/). If you accept them, confirm and select **Install**.
+4. Search for **TaskAGI** in the node picker. Follow [Connect TaskAGI](#connect-taskagi) to check your credential.
+
+This is a community node from TaskAGI. It has yet to be verified by n8n. If your instance only allows verified nodes, use the [HTTP request guide](https://taskagi.net/integrations/n8n).
 
 ## Operations
 
