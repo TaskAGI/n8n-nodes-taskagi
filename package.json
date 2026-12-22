@@ -1,0 +1,58 @@
+{
+  "name": "n8n-nodes-taskagi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Generate speech, browse voices, and check voice usage with TaskAGI in n8n",
+  "license": "MIT",
+  "homepage": "https://taskagi.net/integrations/n8n",
+  "keywords": [
+    "n8n-community-node-package",
+    "taskagi",
+    "text-to-speech",
+    "voiceover"
+  ],
+  "author": {
+    "name": "TaskAGI",
+    "email": "hello@taskagi.net",
+    "url": "https://taskagi.net"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TaskAGI/n8n-nodes-taskagi.git"
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "test": "npm run build && node --test test/node.test.cjs",
+    "prepack": "npm run build"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "strict": true,
+    "credentials": [
+      "dist/credentials/TaskAgiApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/TaskAgi/TaskAgi.node.js"
+    ]
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "1.6.5",
+    "@n8n/tournament": "1.17.3",
+    "@types/node": "22.19.11",
+    "eslint": "9.39.4",
+    "n8n-workflow": "2.50.14",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "bugs": {
+    "url": "https://github.com/TaskAGI/n8n-nodes-taskagi/issues"
+  }
+}

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="a"><stop stop-color="#adf3ff"/><stop offset=".48" stop-color="#00cdf7"/><stop offset="1" stop-color="#5a93f1"/></linearGradient>
+    <linearGradient id="b"><stop stop-color="#ff90b7"/><stop offset="1" stop-color="#906ac2"/></linearGradient>
+    <linearGradient id="c"><stop stop-color="#ff666e"/><stop offset="1" stop-color="#ff0058"/></linearGradient>
+    <path id="tile" d="M19 121 191 18Q256-19 321 18L493 121Q512 132 512 153T493 185L321 288Q256 325 191 288L19 185Q0 174 0 153T19 121Z"/>
+  </defs>
+  <use href="#tile" y="206" fill="#ce034c"/>
+  <path fill="url(#c)" d="M19 327 50 309 255 408 431 349C457 334 481 374 454 390L282 493Q260 507 236 510Q213 506 191 494L19 391Q0 380 0 359T19 327Z"/>
+  <use href="#tile" y="103" fill="#754497"/>
+  <path fill="url(#b)" d="M19 224 50 206 255 305 431 246C457 231 481 271 454 287L282 390Q260 404 236 407Q213 403 191 391L19 288Q0 277 0 256T19 224Z"/>
+  <use href="#tile" fill="#5981ed"/>
+  <path fill="url(#a)" d="M19 121 191 18Q212 6 236 2Q260 6 281 18L452 121Q471 132 471 153T452 185L281 288Q260 300 236 304Q212 300 191 288L19 185Q0 174 0 153T19 121Z"/>
+</svg>
