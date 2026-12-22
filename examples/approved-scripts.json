@@ -1,139 +1,539 @@
 {
-  "name": "TaskAGI · Approved scripts to Google Drive (native)",
+  "name": "Turn approved Google Sheets scripts into MP3s with TaskAGI and Google Drive",
   "active": false,
   "settings": {
     "executionOrder": "v1"
   },
   "nodes": [
     {
+      "id": "48ff1901-24a5-4918-9213-000000000001",
       "name": "Run by hand",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "parameters": {},
       "position": [
-        0,
-        200
+        -440,
+        160
       ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3700"
+      "parameters": {}
     },
     {
-      "name": "Google Sheets",
+      "id": "48ff1901-24a5-4918-9213-000000000002",
+      "name": "Batch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -220,
+        160
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "value-1-0",
+              "name": "sheetId",
+              "value": "YOUR_SPREADSHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "value-1-1",
+              "name": "tabId",
+              "value": "0",
+              "type": "string"
+            },
+            {
+              "id": "value-1-2",
+              "name": "folderId",
+              "value": "YOUR_FOLDER_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000003",
+      "name": "Check destination",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        0,
+        160
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.folderId }}?fields=id,mimeType,trashed,capabilities(canAddChildren)",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000004",
+      "name": "Require write access",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "if (\n  $json.id !== $('Batch settings').first().json.folderId ||\n  $json.mimeType !== 'application/vnd.google-apps.folder' ||\n  $json.trashed ||\n  $json.capabilities?.canAddChildren !== true\n)\n  throw new Error('Choose a writable My Drive folder. No rows have been changed.');\nreturn { json: { ok: true } };"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000005",
+      "name": "Read scripts",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
+      "position": [
+        450,
+        160
+      ],
       "parameters": {
         "operation": "read",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_SPREADSHEET_ID",
-          "mode": "id"
+          "mode": "id",
+          "value": "={{ $('Batch settings').first().json.sheetId }}"
         },
         "sheetName": {
           "__rl": true,
-          "value": "Sheet1",
-          "mode": "name"
-        },
-        "filtersUI": {
-          "values": [
-            {
-              "lookupColumn": "Status",
-              "lookupValue": "Ready"
-            }
-          ]
-        },
-        "options": {
-          "returnFirstMatch": false
-        }
-      },
-      "position": [
-        240,
-        200
-      ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3702"
-    },
-    {
-      "name": "Check ready scripts",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "parameters": {
-        "mode": "runOnceForAllItems",
-        "jsCode": "const seen = new Set();\nconst ready = [];\nfor (const [i, item] of $input.all().entries()) {\n  const row = item.json;\n  if (row.Status !== 'Ready' || String(row['Audio link'] ?? '').trim()) continue;\n  const id = String(row.ID ?? '').trim();\n  if (!/^[A-Za-z0-9._:-]{1,80}$/.test(id) || seen.has(id)) throw new Error('Ready rows must have unique IDs of up to 80 letters, digits, dots, underscores, hyphens or colons.');\n  seen.add(id);\n  if (typeof row.Script !== 'string' || !row.Script.trim() || row.Script.length > 2000 || !String(row.Voice ?? '').trim()) {\n    throw new Error('Check Script and Voice for ID ' + id + '. Scripts must be 1–2000 characters.');\n  }\n  ready.push({ json: { ...row, ID: id }, pairedItem: { item: i } });\n}\nreturn ready;"
-      },
-      "position": [
-        460,
-        200
-      ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3703"
-    },
-    {
-      "name": "Generate TaskAGI speech",
-      "type": "@taskagi/n8n-nodes-taskagi.taskAgi",
-      "typeVersion": 1.1,
-      "parameters": {
-        "operation": "generateSpeech",
-        "text": "={{ $json.Script }}",
-        "voice": "={{ $json.Voice }}",
-        "speed": 1,
-        "output": "file",
-        "maxScripts": 10,
-        "options": {
-          "scriptId": "={{ $workflow.id + ':' + $json.ID }}"
-        }
-      },
-      "position": [
-        680,
-        200
-      ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3704"
-    },
-    {
-      "name": "Upload to Drive",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
-      "parameters": {
-        "resource": "file",
-        "operation": "upload",
-        "inputDataFieldName": "data",
-        "name": "=take-{{ $('Google Sheets').item.json.ID }}.mp3",
-        "driveId": {
-          "__rl": true,
-          "mode": "list",
-          "value": "My Drive"
-        },
-        "folderId": {
-          "__rl": true,
           "mode": "id",
-          "value": "YOUR_FOLDER_ID"
+          "value": "={{ $('Batch settings').first().json.tabId }}"
         },
         "options": {}
       },
-      "position": [
-        895,
-        200
-      ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3706"
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
     },
     {
-      "name": "Write back the link",
+      "id": "48ff1901-24a5-4918-9213-000000000006",
+      "name": "Check approvals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        160
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const settings = $('Batch settings').first().json;\nif (\n  !/^[a-zA-Z0-9_-]{10,}$/.test(settings.sheetId) ||\n  settings.sheetId === 'YOUR_SPREADSHEET_ID' ||\n  !/^[a-zA-Z0-9_-]{10,}$/.test(settings.folderId) ||\n  settings.folderId === 'YOUR_FOLDER_ID' ||\n  !/^\\d+$/.test(String(settings.tabId)) ||\n  !$workflow.id\n) {\n  throw new Error(\n    'Save this workflow and set the spreadsheet ID, tab gid and destination folder ID in Batch settings.',\n  );\n}\nconst rows = $input.all();\nconst columns = ['ID', 'Script', 'Voice', 'Status', 'Audio link', 'Error', 'Checkpoint'];\nconst actual = Object.keys(rows[0]?.json ?? {}).filter((name) => name !== 'row_number');\nif (actual.length && columns.some((name, i) => actual[i] !== name))\n  throw new Error(\n    'Use the sample headers, in order, in cells A1:G1. Do not insert columns before Checkpoint.',\n  );\nconst counts = new Map();\nconst clean = (value) => String(value ?? '').trim();\nfor (const { json: row } of rows) {\n  const id = clean(row.ID).toLowerCase();\n  counts.set(id, (counts.get(id) || 0) + 1);\n}\nconst queue = [];\nfor (const [i, item] of rows.entries()) {\n  const r = item.json;\n  if (r.Status !== 'Ready' || clean(r['Audio link'])) continue;\n  const ID = clean(r.ID);\n  const row = Number(r.row_number);\n  const unique = counts.get(ID.toLowerCase()) === 1;\n  const safeID =\n    typeof r.ID === 'string' && r.ID === ID && /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$/.test(ID);\n  let issue = '';\n  if (!safeID || !unique)\n    issue = 'Use a unique, plain-text revision ID like 101-v1 across the whole sheet.';\n  else if (\n    typeof r.Script !== 'string' ||\n    !r.Script.trim() ||\n    r.Script.length > 2000 ||\n    !clean(r.Voice)\n  )\n    issue = 'Enter a voice and 1–2000 characters of script.';\n  const saved = clean(r.Checkpoint);\n  if (!Number.isInteger(row) || row < 2)\n    throw new Error('Missing spreadsheet row number. Keep headers in row 1.');\n  queue.push({\n    json: {\n      ID,\n      row,\n      Script: r.Script,\n      Voice: clean(r.Voice),\n      saved,\n      issue,\n      canWrite: unique && safeID,\n      fileName: 'take-' + ID + '.mp3',\n    },\n    pairedItem: { item: i },\n  });\n}\nif (queue.length > 10)\n  throw new Error(\n    'More than 10 Ready scripts. Approve up to 10 at once. No recordings were started.',\n  );\nreturn queue.length ? queue : [{ json: { empty: true } }];"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000007",
+      "name": "One script",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        920,
+        160
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000008",
+      "name": "Batch report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1210,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input\n  .all()\n  .map((i) => i.json)\n  .filter((r) => !r.empty);\nconst count = (kind) => rows.filter((r) => r.outcome === kind).length;\nconst failed = rows.filter((r) => r.outcome === 'failed');\nconst done = count('created') + count('replayed') + count('recovered');\nreturn [\n  {\n    json: {\n      summary:\n        done + ' completed, ' + failed.length + ' failed, ' + count('skipped') + ' skipped',\n      selected: rows.length,\n      completed: done,\n      newDeliveries: count('created'),\n      reusedRecordings: count('replayed'),\n      existingDriveFiles: count('recovered'),\n      recoveredDownloads: rows.filter((r) => r.retried && r.link).length,\n      recoveredUploadReplies: rows.filter((r) => r.checkedDrive && r.link).length,\n      failed: failed.length,\n      skipped: count('skipped'),\n      sheetWriteErrors: rows.filter((r) => r.writeFailed).length,\n      rows: rows.map(({ ID, row, outcome, link, message }) => ({\n        ID,\n        row,\n        outcome,\n        link: link || '',\n        message: message || '',\n      })),\n    },\n  },\n];"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000009",
+      "name": "Safe to update?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1170,
+        310
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-8",
+              "leftValue": "={{ !$json.empty && $json.canWrite === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000010",
+      "name": "Keep sheet unchanged",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1170,
+        650
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $json;\nreturn {\n  json: r.empty\n    ? { empty: true }\n    : { ID: r.ID, row: r.row, outcome: 'failed', message: r.issue, writeFailed: false },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000011",
+      "name": "Fingerprint",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1400,
+        290
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "value-10-0",
+              "name": "signature",
+              "value": "={{ JSON.stringify([$workflow.id, $('Batch settings').first().json.sheetId, $('Batch settings').first().json.tabId, $('Batch settings').first().json.folderId, $json.ID, $json.Script, $json.Voice]).hash('sha256') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000012",
+      "name": "Claim Ready row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1620,
+        290
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Batch settings').first().json.sheetId }}:batchUpdate",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {requests:[{findReplace:{find:'Ready',replacement:'Processing',matchCase:true,matchEntireCell:true,range:{sheetId:Number($('Batch settings').first().json.tabId),startRowIndex:$json.row-1,endRowIndex:$json.row,startColumnIndex:3,endColumnIndex:4} } } ] } }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000013",
+      "name": "Claim result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        290
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const row = $('One script').item.json;\nconst edits = $json.replies?.[0]?.findReplace?.occurrencesChanged;\nif (edits !== 1)\n  return {\n    json: {\n      ...row,\n      proceed: false,\n      outcome: $json.error || !$json.replies ? 'failed' : 'skipped',\n      message:\n        $json.error || !$json.replies\n          ? 'Could not confirm the row lock. Check its status before retrying.'\n          : 'Row changed or another execution claimed it.',\n    },\n  };\nconst signature = $('Fingerprint').item.json.signature;\nreturn { json: { ...row, signature, proceed: true } };"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000014",
+      "name": "Claimed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2060,
+        290
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-13",
+              "leftValue": "={{ $json.proceed === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000015",
+      "name": "Leave unclaimed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2060,
+        650
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { ID, row, outcome, message } = $json;\nreturn { json: { ID, row, outcome, message, writeFailed: outcome === 'failed' } };"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000016",
+      "name": "Look for existing MP3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2280,
+        260
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "timeout": 30000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ \"'\" + $('Batch settings').first().json.folderId + \"' in parents and trashed = false and name = '\" + $json.fileName + \"'\" }}"
+            },
+            {
+              "name": "fields",
+              "value": "nextPageToken,incompleteSearch,files(id,name,size,mimeType,appProperties)"
+            },
+            {
+              "name": "pageSize",
+              "value": "2"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000017",
+      "name": "Inspect files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2500,
+        260
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Claim result').item.json;\nconst fail = (message) => ({ json: { ...r, outcome: 'failed', message } });\nif (r.issue) return fail(r.issue);\nif (!Array.isArray($json.files) || $json.incompleteSearch || $json.nextPageToken)\n  return fail(\n    'Could not verify the destination. Check Drive access, the folder and any duplicate names.',\n  );\nconst files = $json.files;\nconst [id, hash, started, extra] = r.saved.split('|');\nif (\n  r.saved &&\n  (extra !== undefined ||\n    !/^[a-zA-Z0-9_-]{10,}$/.test(id) ||\n    hash !== r.signature ||\n    !/^\\d{13}$/.test(started) ||\n    Number(started) > Date.now() + 60000)\n) {\n  return fail(\n    'Checkpoint differs from this script, voice or destination. Restore the original row or create a new revision with a new ID and empty checkpoint.',\n  );\n}\nif (files.length) {\n  const f = files[0];\n  if (\n    files.length !== 1 ||\n    !r.saved ||\n    f.id !== id ||\n    f.name !== r.fileName ||\n    f.mimeType !== 'audio/mpeg' ||\n    !(Number(f.size) > 0) ||\n    f.appProperties?.taskagi !== r.signature\n  ) {\n    return fail(\n      'A file already exists but could not be matched safely. Check Drive before continuing.',\n    );\n  }\n  return { json: { ...r, fileId: id, outcome: 'recovered', message: '' } };\n}\nif (r.saved && Date.now() - Number(started) >= (24 * 60 - 5) * 60000)\n  return fail(\n    'Retry window expired. Check TaskAGI history and Drive before authorizing a new revision.',\n  );\nreturn { json: { ...r, fileId: id, outcome: 'transfer' } };"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000018",
+      "name": "Needs audio?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2720,
+        260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-17",
+              "leftValue": "={{ $json.outcome === 'transfer' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000019",
+      "name": "Have reservation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2940,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-18",
+              "leftValue": "={{ !!$json.fileId }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000020",
+      "name": "Get a Drive ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3160,
+        240
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files/generateIds?count=1&space=drive&type=files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000021",
+      "name": "Reserve file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3380,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Inspect files').item.json;\nconst fileId = r.fileId || $json.ids?.[0];\nif (!/^[a-zA-Z0-9_-]{10,}$/.test(fileId || ''))\n  return {\n    json: {\n      ...r,\n      outcome: 'failed',\n      message: 'Drive could not reserve a file ID. Check permissions.',\n    },\n  };\nreturn {\n  json: { ...r, fileId, Checkpoint: r.saved || [fileId, r.signature, Date.now()].join('|') },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000022",
+      "name": "ID ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3600,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-21",
+              "leftValue": "={{ !!$json.Checkpoint }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000023",
+      "name": "Save checkpoint",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
+      "position": [
+        3820,
+        0
+      ],
       "parameters": {
         "operation": "update",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_SPREADSHEET_ID",
-          "mode": "id"
+          "mode": "id",
+          "value": "={{ $('Batch settings').first().json.sheetId }}"
         },
         "sheetName": {
           "__rl": true,
-          "value": "Sheet1",
-          "mode": "name"
+          "mode": "id",
+          "value": "={{ $('Batch settings').first().json.tabId }}"
         },
         "columns": {
           "mappingMode": "defineBelow",
           "value": {
-            "ID": "={{ $('Google Sheets').item.json.ID }}",
-            "Status": "Done",
-            "Audio link": "=https://drive.google.com/file/d/{{ $json.id }}/view"
+            "ID": "={{ $json.ID }}",
+            "Checkpoint": "={{ $json.Checkpoint }}"
           },
           "matchingColumns": [
             "ID"
@@ -188,31 +588,682 @@
               "type": "string",
               "canBeUsedToMatch": true,
               "removed": false
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Checkpoint",
+              "displayName": "Checkpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
             }
           ]
         },
-        "options": {}
+        "options": {
+          "cellFormat": "RAW"
+        }
       },
-      "position": [
-        1120,
-        200
-      ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3707"
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "alwaysOutputData": true
     },
     {
-      "name": "Read before running",
+      "id": "48ff1901-24a5-4918-9213-000000000024",
+      "name": "Read saved row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4040,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Batch settings').first().json.sheetId }}/values:batchGetByDataFilter",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleSheetsOAuth2Api",
+        "options": {
+          "timeout": 30000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {dataFilters:[{gridRange:{sheetId:Number($('Batch settings').first().json.tabId),startRowIndex:$('Reserve file').item.json.row-1,endRowIndex:$('Reserve file').item.json.row,startColumnIndex:0,endColumnIndex:7} } ] } }}"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000025",
+      "name": "Checkpoint saved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4260,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-24",
+              "leftValue": "={{ !$json.error && !$('Save checkpoint').item.json.error && $json.valueRanges?.[0]?.valueRange?.values?.[0]?.[0] === $('Reserve file').item.json.ID && $json.valueRanges[0].valueRange.values[0][1] === $('Reserve file').item.json.Script && String($json.valueRanges[0].valueRange.values[0][2]).trim() === $('Reserve file').item.json.Voice && $json.valueRanges[0].valueRange.values[0][3] === 'Processing' && !$json.valueRanges[0].valueRange.values[0][4] && $json.valueRanges[0].valueRange.values[0][6] === $('Reserve file').item.json.Checkpoint }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000026",
+      "name": "Script to record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4500,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { ID, Script, Voice } = $('Reserve file').item.json;\nreturn { json: { ID, Script, Voice } };"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000027",
+      "name": "Generate speech",
+      "type": "@taskagi/n8n-nodes-taskagi.taskAgi",
+      "typeVersion": 1.1,
+      "position": [
+        4720,
+        -80
+      ],
+      "parameters": {
+        "operation": "generateSpeech",
+        "text": "={{ $json.Script }}",
+        "voice": "={{ $json.Voice }}",
+        "speed": 1,
+        "output": "url",
+        "maxScripts": 1,
+        "options": {
+          "scriptId": "={{ $workflow.id + ':' + $json.ID }}"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000028",
+      "name": "Recording ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4940,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-27",
+              "leftValue": "={{ !!$json.audio_url && !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000029",
+      "name": "Download MP3",
+      "type": "@taskagi/n8n-nodes-taskagi.taskAgi",
+      "typeVersion": 1.1,
+      "position": [
+        5160,
+        -160
+      ],
+      "parameters": {
+        "operation": "downloadRecording",
+        "audioUrl": "={{ $json.audio_url }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000030",
+      "name": "Downloaded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5380,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-29",
+              "leftValue": "={{ !!$binary?.data && !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000031",
+      "name": "Retry download",
+      "type": "@taskagi/n8n-nodes-taskagi.taskAgi",
+      "typeVersion": 1.1,
+      "position": [
+        5600,
+        20
+      ],
+      "parameters": {
+        "operation": "downloadRecording",
+        "audioUrl": "={{ $('Generate speech').item.json.audio_url }}"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000032",
+      "name": "Retry worked?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5820,
+        20
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-31",
+              "leftValue": "={{ !!$binary?.data && !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000033",
+      "name": "Prepare upload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6040,
+        -180
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Reserve file').item.json;\nconst audio = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst boundary = 'taskagi_' + r.fileId;\nconst metadata = {\n  id: r.fileId,\n  name: r.fileName,\n  parents: [$('Batch settings').first().json.folderId],\n  mimeType: 'audio/mpeg',\n  appProperties: { taskagi: r.signature },\n};\nconst intro =\n  '--' +\n  boundary +\n  '\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n' +\n  JSON.stringify(metadata) +\n  '\\r\\n--' +\n  boundary +\n  '\\r\\nContent-Type: audio/mpeg\\r\\n\\r\\n';\nconst payload = Buffer.concat([\n  Buffer.from(intro),\n  audio,\n  Buffer.from('\\r\\n--' + boundary + '--\\r\\n'),\n]);\nreturn [\n  {\n    json: { fileId: r.fileId, bytes: audio.length, boundary },\n    binary: {\n      data: await this.helpers.prepareBinaryData(\n        payload,\n        'take.multipart',\n        'multipart/related; boundary=' + boundary,\n      ),\n    },\n    pairedItem: { item: 0 },\n  },\n];"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000034",
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6260,
+        -180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size,appProperties,parents,trashed",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "timeout": 90000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "={{ 'multipart/related; boundary=' + $json.boundary }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data"
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000035",
+      "name": "Drive replied?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6480,
+        -180
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-34",
+              "leftValue": "={{ !!$json.id && !$json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000036",
+      "name": "Recover lost reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6700,
+        10
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Reserve file').item.json.fileId }}?fields=id,name,mimeType,size,appProperties,parents,trashed",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000037",
+      "name": "Verify file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6920,
+        -180
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Reserve file').item.json;\nconst f = $json;\nconst ok =\n  f.id === r.fileId &&\n  f.mimeType === 'audio/mpeg' &&\n  Number(f.size) === $('Prepare upload').item.json.bytes &&\n  f.appProperties?.taskagi === r.signature &&\n  f.name === r.fileName &&\n  !f.trashed &&\n  f.parents?.includes($('Batch settings').first().json.folderId);\nconst replay = $('Generate speech').item.json.replayed === true;\nconst retried = !!$('Download MP3').item.json.error;\nconst checkedDrive = !$('Upload to Drive').item.json.id;\nreturn {\n  json: {\n    ...r,\n    retried,\n    checkedDrive,\n    outcome: ok ? (replay ? 'replayed' : 'created') : 'failed',\n    message: ok\n      ? ''\n      : 'Drive upload not confirmed. Inspect the folder and set Ready again with the same checkpoint.',\n  },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000038",
+      "name": "Reservation failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4040,
+        370
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Inspect files').item.json;\nreturn {\n  json: {\n    ...r,\n    outcome: 'failed',\n    message:\n      'Could not save the Drive reservation. Check sheet access and the Checkpoint header. No speech requested.',\n  },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000039",
+      "name": "Speech failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4940,
+        370
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Inspect files').item.json;\nreturn {\n  json: {\n    ...r,\n    outcome: 'failed',\n    message:\n      typeof $json.error === 'string'\n        ? $json.error\n        : 'Check the voice, usage and TaskAGI history before retrying.',\n  },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000040",
+      "name": "Transfer failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5820,
+        370
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Inspect files').item.json;\nreturn {\n  json: {\n    ...r,\n    outcome: 'failed',\n    message:\n      'MP3 download failed twice. Retry with the same ID within 24 hours or recover the recording from TaskAGI history.',\n  },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000041",
+      "name": "Row result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7140,
+        530
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const { ID, row, outcome, message, fileId, retried, checkedDrive } = $json;\nconst ok = ['created', 'replayed', 'recovered'].includes(outcome);\nreturn {\n  json: {\n    ID,\n    row,\n    outcome,\n    message,\n    retried,\n    checkedDrive,\n    Status: ok ? 'Done' : 'Failed',\n    link: ok ? 'https://drive.google.com/file/d/' + fileId + '/view' : '',\n  },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000042",
+      "name": "Write back the link",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        7360,
+        530
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Batch settings').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Batch settings').first().json.tabId }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID": "={{ $json.ID }}",
+            "Status": "={{ $json.Status }}",
+            "Audio link": "={{ $json.link }}",
+            "Error": "={{ $json.message }}"
+          },
+          "matchingColumns": [
+            "ID"
+          ],
+          "schema": [
+            {
+              "id": "ID",
+              "displayName": "ID",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Script",
+              "displayName": "Script",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Voice",
+              "displayName": "Voice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Audio link",
+              "displayName": "Audio link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Error",
+              "displayName": "Error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Checkpoint",
+              "displayName": "Checkpoint",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000043",
+      "name": "Check write-back",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7580,
+        530
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const r = $('Row result').item.json;\nconst wrote =\n  !$json.error &&\n  $json.Status === r.Status &&\n  $json.ID === r.ID &&\n  ($json['Audio link'] || '') === r.link;\nreturn {\n  json: {\n    ID: r.ID,\n    row: r.row,\n    outcome: wrote ? r.outcome : 'failed',\n    message: wrote\n      ? r.message\n      : (\n          'Sheet write not confirmed. Check Drive and the sheet before resetting to Ready. Keep the checkpoint. ' +\n          r.message\n        ).trim(),\n    link: r.link,\n    retried: r.retried,\n    checkedDrive: r.checkedDrive,\n    writeFailed: !wrote,\n  },\n};"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000044",
+      "name": "Next script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7800,
+        920
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "return { json: $json };"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000045",
+      "name": "Start here",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "parameters": {
-        "width": 940,
-        "height": 230,
-        "content": "## Approved scripts to Drive · TaskAGI 0.2.0\n1. Save this workflow and connect Google Sheets and Drive. Use the same sheet for both Sheets steps.\n2. Add columns **ID**, **Script**, **Voice**, **Status**, **Audio link**. Use a unique, stable ID per revision. Start with one Ready row and voice af_bella.\n3. Select a TaskAGI API credential. Run manually with at most 10 approved rows. Generation may use Studio minutes.\n4. Retry unchanged within 24 hours to reuse speech. Check Drive first if a file uploaded before the link was saved."
-      },
       "position": [
-        210,
-        -130
+        -510,
+        -790
       ],
-      "id": "18b072fa-e53e-450b-a879-3c481c5b3708"
+      "parameters": {
+        "width": 1350,
+        "height": 835,
+        "color": 1,
+        "content": "## Turn approved Google Sheets scripts into Drive MP3s\n\n### How it works\nFor editors approving voiceovers in Sheets. Run by hand to process up to 10 Ready scripts with no audio link. TaskAGI records one at a time. Each MP3 goes into your Drive folder and its link goes back into Sheets. Keep the checkpoint for recovery. Review **Batch report** after each run.\n\n### Setup\n1. [Install @taskagi/n8n-nodes-taskagi](https://github.com/TaskAGI/n8n-nodes-taskagi#install-on-self-hosted-n8n) version 0.2.0. Tested on self-hosted n8n 2.50.17. Connect TaskAGI API to all three speech and download steps, Google Sheets OAuth2 to the five sheet steps and Google Drive OAuth2 to the five Drive steps.\n2. Use the [sample sheet](https://github.com/TaskAGI/n8n-nodes-taskagi/blob/main/examples/scripts.csv) or enter these headers in A1 through G1, in order — **ID, Script, Voice, Status, Audio link, Error, Checkpoint**.\n3. In **Batch settings**, set **sheetId**, **tabId** (numeric gid) and **folderId** (private My Drive folder). Save the workflow.\n4. Try one row with ID **101-v1**, a short sentence, voice **af_bella** and status **Ready**. Leave E to G blank. Check for **Done** and play the link. Run again and confirm zero selected. New takes may use Studio minutes.\n\n[View the workflow diagram](https://raw.githubusercontent.com/TaskAGI/n8n-nodes-taskagi/main/examples/workflow.png) · [Setup and recovery guide](https://github.com/TaskAGI/n8n-nodes-taskagi/tree/main/examples)"
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000046",
+      "name": "Claim notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1350,
+        -20
+      ],
+      "parameters": {
+        "width": 855,
+        "height": 835,
+        "color": 7,
+        "content": "## 1 · Take one row at a time\nOnly Ready rows with an empty Audio link qualify. Processing means a run has claimed that row. Do not edit, sort or move rows during a run."
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000047",
+      "name": "Recovery notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2230,
+        -245
+      ],
+      "parameters": {
+        "width": 1480,
+        "height": 660,
+        "color": 7,
+        "content": "## 2 · Reuse a matching file or reserve a new ID\nA matching recording repairs a missing sheet link without calling TaskAGI. A name collision or a changed revision is flagged for review. Keep Checkpoint intact on retries."
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000048",
+      "name": "Speech notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3750,
+        -490
+      ],
+      "parameters": {
+        "width": 2180,
+        "height": 1080,
+        "color": 7,
+        "content": "## 3 · Generate once and retry the transfer\nThe saved workflow ID and script ID protect one revision for 24 hours. A failed MP3 download gets another attempt with the same URL. A new ID may use additional Studio minutes."
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000049",
+      "name": "Drive notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5980,
+        -490
+      ],
+      "parameters": {
+        "width": 1080,
+        "height": 725,
+        "color": 7,
+        "content": "## 4 · Confirm the upload\nDrive creates the MP3 using the reserved ID. If the reply is lost, check that ID before recording a failure. Confirm the file size, folder and revision before marking Done."
+      }
+    },
+    {
+      "id": "48ff1901-24a5-4918-9213-000000000050",
+      "name": "Finish notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        7080,
+        210
+      ],
+      "parameters": {
+        "width": 850,
+        "height": 560,
+        "color": 7,
+        "content": "## 5 · Review the results\nInspect Failed rows and the batch report. If the sheet update failed, check Drive first. After the execution ends, reset only affected rows to Ready and keep the ID and Checkpoint unchanged."
+      }
     }
   ],
   "connections": {
@@ -220,36 +1271,363 @@
       "main": [
         [
           {
-            "node": "Google Sheets",
+            "node": "Batch settings",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Google Sheets": {
+    "Batch settings": {
       "main": [
         [
           {
-            "node": "Check ready scripts",
+            "node": "Check destination",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Check ready scripts": {
+    "Check destination": {
       "main": [
         [
           {
-            "node": "Generate TaskAGI speech",
+            "node": "Require write access",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Generate TaskAGI speech": {
+    "Require write access": {
+      "main": [
+        [
+          {
+            "node": "Read scripts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read scripts": {
+      "main": [
+        [
+          {
+            "node": "Check approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check approvals": {
+      "main": [
+        [
+          {
+            "node": "One script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One script": {
+      "main": [
+        [
+          {
+            "node": "Batch report",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Safe to update?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Safe to update?": {
+      "main": [
+        [
+          {
+            "node": "Fingerprint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Keep sheet unchanged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep sheet unchanged": {
+      "main": [
+        [
+          {
+            "node": "One script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fingerprint": {
+      "main": [
+        [
+          {
+            "node": "Claim Ready row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Ready row": {
+      "main": [
+        [
+          {
+            "node": "Claim result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim result": {
+      "main": [
+        [
+          {
+            "node": "Claimed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claimed?": {
+      "main": [
+        [
+          {
+            "node": "Look for existing MP3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Leave unclaimed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Look for existing MP3": {
+      "main": [
+        [
+          {
+            "node": "Inspect files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inspect files": {
+      "main": [
+        [
+          {
+            "node": "Needs audio?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs audio?": {
+      "main": [
+        [
+          {
+            "node": "Have reservation?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Row result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Have reservation?": {
+      "main": [
+        [
+          {
+            "node": "Reserve file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get a Drive ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reserve file": {
+      "main": [
+        [
+          {
+            "node": "ID ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ID ready?": {
+      "main": [
+        [
+          {
+            "node": "Save checkpoint",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Row result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save checkpoint": {
+      "main": [
+        [
+          {
+            "node": "Read saved row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read saved row": {
+      "main": [
+        [
+          {
+            "node": "Checkpoint saved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checkpoint saved?": {
+      "main": [
+        [
+          {
+            "node": "Script to record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reservation failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Script to record": {
+      "main": [
+        [
+          {
+            "node": "Generate speech",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate speech": {
+      "main": [
+        [
+          {
+            "node": "Recording ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recording ready?": {
+      "main": [
+        [
+          {
+            "node": "Download MP3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Speech failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download MP3": {
+      "main": [
+        [
+          {
+            "node": "Downloaded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Downloaded?": {
+      "main": [
+        [
+          {
+            "node": "Prepare upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry download",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare upload": {
       "main": [
         [
           {
@@ -264,7 +1642,175 @@
       "main": [
         [
           {
+            "node": "Drive replied?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive replied?": {
+      "main": [
+        [
+          {
+            "node": "Verify file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recover lost reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify file": {
+      "main": [
+        [
+          {
+            "node": "Row result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Row result": {
+      "main": [
+        [
+          {
             "node": "Write back the link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write back the link": {
+      "main": [
+        [
+          {
+            "node": "Check write-back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check write-back": {
+      "main": [
+        [
+          {
+            "node": "Next script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Next script": {
+      "main": [
+        [
+          {
+            "node": "One script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leave unclaimed": {
+      "main": [
+        [
+          {
+            "node": "One script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a Drive ID": {
+      "main": [
+        [
+          {
+            "node": "Reserve file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reservation failed": {
+      "main": [
+        [
+          {
+            "node": "Row result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Speech failed": {
+      "main": [
+        [
+          {
+            "node": "Row result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry download": {
+      "main": [
+        [
+          {
+            "node": "Retry worked?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry worked?": {
+      "main": [
+        [
+          {
+            "node": "Prepare upload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Transfer failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transfer failed": {
+      "main": [
+        [
+          {
+            "node": "Row result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recover lost reply": {
+      "main": [
+        [
+          {
+            "node": "Verify file",
             "type": "main",
             "index": 0
           }

@@ -408,9 +408,10 @@ test('the manual spreadsheet example stays within the native node contract', () 
 	assert.equal(speech.typeVersion, node.description.defaultVersion);
 	const metadata = require('../dist/nodes/TaskAgi/TaskAgi.node.json');
 	assert.equal(Number(metadata.nodeVersion), node.description.defaultVersion);
-	assert.equal(speech.parameters.maxScripts, 10);
+	assert.equal(speech.parameters.maxScripts, 1);
+	assert.equal(speech.parameters.output, 'url');
 	assert.match(speech.parameters.options.scriptId, /\$json\.ID/);
-	assert.equal(example.connections[speech.name].main[0][0].node, 'Upload to Drive');
+	assert.equal(example.connections[speech.name].main[0][0].node, 'Recording ready?');
 	const workflow = new Workflow({
 		nodes: [{ ...speech, id: 'test', name: instance.name }],
 		connections: {},
@@ -418,7 +419,7 @@ test('the manual spreadsheet example stays within the native node contract', () 
 		nodeTypes: { getByNameAndVersion: () => node, getByName: () => node },
 	});
 	assert.deepEqual(workflow.getNode(instance.name).parameters.options, speech.parameters.options);
-	assert.equal(workflow.getNode(instance.name).parameters.maxScripts, 10);
+	assert.equal(workflow.getNode(instance.name).parameters.maxScripts, 1);
 });
 test('explicit empty or invalid script IDs cannot fall back to unprotected generation', async () => {
 	for (const scriptId of ['', null, undefined, 123, 'a'.repeat(129), 'a b']) {
@@ -427,3 +428,5 @@ test('explicit empty or invalid script IDs cannot fall back to unprotected gener
 		assert.equal(h.requests.length, 0);
 	}
 });
+
+require('./workflow.test.cjs');

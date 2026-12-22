@@ -5,7 +5,7 @@
 
 Turn scripts into MP3 voiceovers in n8n. Choose a voice from your [TaskAGI](https://taskagi.net) account, send the file to another node, or pass the audio link to the next step.
 
-**0.2.0 development preview** · Script IDs require the keyed TaskAGI API endpoint. Keep using the released package for production until the endpoint and this version are available. The node never falls back to an unprotected request when a script ID is supplied.
+Version 0.2.0 supports script IDs for retrying interrupted speech requests. A request with a script ID always uses the keyed TaskAGI endpoint.
 
 ## Install on self-hosted n8n
 
@@ -59,9 +59,9 @@ Keep the key in the n8n credential store. Treat generated audio URLs as shareabl
 
 ## Run a batch of approved scripts
 
-[Download the workflow](https://github.com/TaskAGI/n8n-nodes-taskagi/blob/main/examples/approved-scripts.json) and [sample spreadsheet](https://github.com/TaskAGI/n8n-nodes-taskagi/blob/main/examples/scripts.csv) for the native node. Save the imported workflow before running. Connect both Google Sheets steps to the same sheet, choose a private Drive folder and select a TaskAGI API credential. The manual workflow reads rows marked **Ready** with no audio link. Start with row 101-v1 and leave 102-v1 in Draft. Check the file and Done status. A second run with no edits should produce no new files.
+Import the [manual workflow](examples/approved-scripts.json) and [sample sheet](examples/scripts.csv). Follow the [setup and recovery guide](examples/README.md) to connect Google Sheets, Google Drive and TaskAGI. The workflow processes up to ten approved rows one at a time, saves a Drive file ID before recording and reports the outcome for each row.
 
-New Generate Speech nodes start with **Maximum Scripts** set to 1. Raise it deliberately for a batch of up to 100 inputs. The example permits 10. Choose **Additional Options → Script ID** and map one stable ID per script revision, for example `{{ $workflow.id + ':' + $json.ID }}`. Use 1–128 ASCII letters, digits, dots, underscores, colons or hyphens. Avoid row positions and timestamps. Change the ID for a new take. Multiple items from **List Voices** can create multiple recordings, so narrow your filters before generating.
+New Generate Speech nodes start with **Maximum Scripts** set to 1. Raise it deliberately for a batch of up to 100 inputs. The spreadsheet workflow keeps this setting at 1 and loops over the approved rows. Choose **Additional Options → Script ID** and map one stable ID per script revision, for example `{{ $workflow.id + ':' + $json.ID }}`. Use 1–128 ASCII letters, digits, dots, underscores, colons or hyphens. Avoid row positions and timestamps. Change the ID for a new take. Multiple items from **List Voices** can create multiple recordings, so narrow your filters before generating.
 
 New batches require distinct script IDs. Existing version 1 workflows keep their single-script and ordinary batch behavior. Add IDs or replace the speech step with version 1.1 to protect retries. A single request without an ID may spend minutes again if repeated.
 
@@ -69,7 +69,7 @@ New batches require distinct script IDs. Existing version 1 workflows keep their
 
 Within 24 hours of the first keyed request, rerun with the same account, script ID, text, voice, delivery and speed. A completed take returns `replayed: true`. A changed request with the same ID stops. An uncertain or running request stays reserved, so check your history before creating a new ID. After 24 hours the ID can generate another recording.
 
-**List Recordings → Download Recording** lets you retrieve a previous MP3. Filter to the matching item, then set **Audio URL** to `{{ $json.audio_url }}`. If you enable **Continue** on the regular output, route items with `download_failed` to this operation. Only a successful file output includes binary data. Check Drive before retrying an interrupted upload or write-back. Script IDs prevent repeat speech generation within the window, but another Drive upload can still create a duplicate file.
+**List Recordings → Download Recording** lets you retrieve a previous MP3. Filter to the matching item, then set **Audio URL** to `{{ $json.audio_url }}`. If you enable **Continue** on the regular output, route items with `download_failed` to this operation. Only a successful file output includes binary data. The spreadsheet example also protects Drive uploads by reusing a reserved file ID. If you build your own upload step, check Drive before retrying it. TaskAGI script IDs only cover speech requests.
 
 ## Options and recovery
 
