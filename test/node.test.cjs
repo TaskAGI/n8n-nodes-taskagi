@@ -406,6 +406,8 @@ test('the manual spreadsheet example stays within the native node contract', () 
 	);
 	const speech = example.nodes.find((n) => n.type === instance.type);
 	assert.equal(speech.typeVersion, node.description.defaultVersion);
+	const metadata = require('../dist/nodes/TaskAgi/TaskAgi.node.json');
+	assert.equal(Number(metadata.nodeVersion), node.description.defaultVersion);
 	assert.equal(speech.parameters.maxScripts, 10);
 	assert.match(speech.parameters.options.scriptId, /\$json\.ID/);
 	assert.equal(example.connections[speech.name].main[0][0].node, 'Upload to Drive');
