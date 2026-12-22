@@ -1,5 +1,5 @@
 {
-  "name": "n8n-nodes-taskagi",
+  "name": "@taskagi/n8n-nodes-taskagi",
   "version": "0.1.0",
   "private": true,
   "description": "Generate speech, browse voices, and check voice usage with TaskAGI in n8n",
